@@ -1428,7 +1428,7 @@ function vistaSaldoClientes(main) {
     tbody.innerHTML = `<tr><td colspan="6" class="loading-state">Cargando…</td></tr>`;
     try {
       const resp = await api(`/api/cobros?fechaVencimientoDesde=2020-01-01&fechaVencimientoHasta=2035-01-01&per_page=300`);
-      documentos = (resp?.items ?? resp?.data ?? []).filter(d => (d.Rut ?? d.rutCliente ?? d.rut ?? '') === rutActual);
+      documentos = (resp?.items ?? resp?.data ?? []).filter(d => normRut(d.Rut ?? d.rutCliente ?? d.rut) === normRut(rutActual));
 
       const total = documentos.reduce((s, d) => s + Number(d.Saldo ?? d.saldo ?? 0), 0);
       document.getElementById('sc-saldo-total').textContent = fmtMoney(total);
@@ -1962,6 +1962,9 @@ function debounce(fn, esperaMs) {
   };
 }
 
+// KAME no siempre escribe el RUT igual (con o sin puntos)
+function normRut(r) { return String(r ?? '').replace(/\./g, '').trim().toUpperCase(); }
+
 // Búsqueda por nombre "en vivo": se llama mientras la persona escribe.
 // No muestra errores ruidosos (silenciosa), solo actualiza las coincidencias.
 async function buscarClienteEnVivo(texto, idCoincidencias) {
@@ -2003,7 +2006,7 @@ async function buscarClienteUnificado(texto, cargarPorRut, idCoincidencias) {
     const resp = await api(`/api/clientes/buscar?nombre=${encodeURIComponent(texto)}`);
     const coincidencias = resp.coincidencias || [];
     if (coincidencias.length === 0) {
-      box.innerHTML = `<div class="empty">Sin coincidencias (solo busca entre clientes con documentos en los últimos 2 años)</div>`;
+      box.innerHTML = `<div class="empty">Sin coincidencias. Un cliente recién creado en KAME puede tardar hasta 10 minutos en aparecer.</div>`;
       return;
     }
     box.innerHTML = coincidencias

@@ -1,6 +1,6 @@
 const express = require("express");
-const { llamarKame } = require("./kameClient");
 const db = require("./db");
+const { traerTodas } = require("./paginas");
 
 const router = express.Router();
 
@@ -12,13 +12,14 @@ router.get("/", async (req, res) => {
     const {
       fechaVencimientoDesde = "2020-01-01",
       fechaVencimientoHasta = new Date().toISOString().slice(0, 10),
-      page = 1,
-      per_page = 100,
     } = req.query;
 
-    const datos = await llamarKame(
-      `/Contabilidad/getCuentaxCobrar?page=${page}&per_page=${per_page}&fechaVencimientoDesde=${fechaVencimientoDesde}&fechaVencimientoHasta=${fechaVencimientoHasta}`
+    // Siempre el listado completo: con una sola página, los saldos quedaban
+    // cortados al pasar de 300 documentos.
+    const items = await traerTodas(
+      `/Contabilidad/getCuentaxCobrar?fechaVencimientoDesde=${encodeURIComponent(fechaVencimientoDesde)}&fechaVencimientoHasta=${encodeURIComponent(fechaVencimientoHasta)}`
     );
+    const datos = { items, total: items.length };
 
     // Le agregamos el estado "revisado" (que es nuestro, no de KAME)
     // a cada documento vencido, si existe

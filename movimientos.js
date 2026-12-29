@@ -14,6 +14,7 @@
 // Por eso siempre se consulta hasta HOY, aunque se muestre hasta "hasta".
 const express = require("express");
 const { llamarKame } = require("./kameClient");
+const { stockEnBodega } = require("./stock");
 
 const router = express.Router();
 
@@ -65,9 +66,7 @@ async function stockActual(sku, articulo, bodega) {
   try {
     if (bodega) {
       if (!articulo) return null;
-      const r = await llamarKame(
-        `/Inventario/getStockArticuloByBodega/${encodeURIComponent(articulo)}/${encodeURIComponent(bodega)}`
-      );
+      const r = await stockEnBodega(articulo, bodega);
       const obj = Array.isArray(r) ? r[0] : r;
       return obj && obj.saldo != null ? Number(obj.saldo) : null;
     }

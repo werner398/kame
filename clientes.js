@@ -1,6 +1,7 @@
   const express = require("express");
 const { llamarKame } = require("./kameClient");
 const db = require("./db");
+const { traerTodas } = require("./paginas");
 
 const router = express.Router();
 
@@ -17,24 +18,9 @@ const router = express.Router();
 // cubre nombre, código y RUT a la vez.
 let cacheClientes = { lista: null, actualizadoEn: null, fuentes: null };
 
-const filasDe = (r) => (Array.isArray(r) ? r : r?.items ?? r?.data ?? []);
 const iso = (ms) => new Date(ms).toISOString().slice(0, 10);
 
-async function clientesDesdeFichas() {
-  const todos = [];
-  let primerRutAnterior = null;
-  for (let pagina = 1; pagina <= 40; pagina++) {
-    const filas = filasDe(await llamarKame(`/Maestro/getListFicha?page=${pagina}&per_page=500`));
-    if (!filas.length) break;
-    // Si KAME ignora la paginación y repite la misma página, cortamos
-    const primerRut = filas[0]?.Rut ?? filas[0]?.rut;
-    if (pagina > 1 && primerRut === primerRutAnterior) break;
-    primerRutAnterior = primerRut;
-    todos.push(...filas);
-    if (filas.length < 500) break;
-  }
-  return todos;
-}
+const clientesDesdeFichas = () => traerTodas("/Maestro/getListFicha");
 
 async function clientesDesdeVentas() {
   const filas = [];
@@ -42,19 +28,12 @@ async function clientesDesdeVentas() {
   for (let i = 0; i < 6; i++) {
     const hasta = iso(hoy - i * 31 * 86400000);
     const desde = iso(hoy - (i + 1) * 31 * 86400000 + 86400000);
-    filas.push(...filasDe(await llamarKame(`/Documento/getInformeVentas?page=1&per_page=1000&fechaDesde=${desde}&fechaHasta=${hasta}`)));
+    filas.push(...(await traerTodas(`/Documento/getInformeVentas?fechaDesde=${desde}&fechaHasta=${hasta}`)));
   }
   return filas;
 }
 
-async function clientesDesdeCobranza() {
-  const ahora = Date.now();
-  return filasDe(
-    await llamarKame(
-      `/Contabilidad/getCuentaxCobrar?page=1&per_page=1000&fechaVencimientoDesde=${iso(ahora - 730 * 86400000)}&fechaVencimientoHasta=${iso(ahora + 365 * 86400000)}`
-    )
-  );
-}
+const clientesDesdeCobranza = () => cuentasPorCobrar();
 
 async function obtenerListaClientes() {
   const ahora = Date.now();
@@ -75,7 +54,8 @@ async function obtenerListaClientes() {
       for (const f of filas) {
         const rut = f.Rut ?? f.rut;
         const razon = f.RznSocial ?? f.RazonSocial ?? f.Nombre ?? f.rznSocial;
-        if (rut && razon && !vistos.has(rut)) { vistos.set(rut, razon); n++; }
+        const k = normRut(rut);
+        if (k && razon && !vistos.has(k)) { vistos.set(k, { rut, nombre: String(razon) }); n++; }
       }
       fuentes[nombre] = { filas: filas.length, clientesNuevos: n };
     } catch (error) {
@@ -83,8 +63,11 @@ async function obtenerListaClientes() {
     }
   }
 
-  cacheClientes.lista = Array.from(vistos, ([rut, nombre]) => ({ rut, nombre }));
-  cacheClientes.actualizadoEn = ahora;
+  // Si KAME no entregó las fichas, no reemplazamos un listado bueno por uno
+  // incompleto, y volvemos a intentar en 30 segundos en vez de 10 minutos.
+  const incompleto = Boolean(fuentes.fichas.error);
+  if (!incompleto || !cacheClientes.lista?.length) cacheClientes.lista = [...vistos.values()];
+  cacheClientes.actualizadoEn = incompleto ? ahora - 9.5 * 60 * 1000 : ahora;
   cacheClientes.fuentes = fuentes;
   return cacheClientes.lista;
 }
@@ -121,14 +104,9 @@ async function cuentasPorCobrar() {
   if (cacheCxC.filas && Date.now() - cacheCxC.en < 5 * 60 * 1000) return cacheCxC.filas;
   const ahora = Date.now();
   const desde = iso(ahora - 3650 * 86400000), hasta = iso(ahora + 1095 * 86400000);
-  const todas = [];
-  for (let pagina = 1; pagina <= 30; pagina++) {
-    const filas = filasDe(await llamarKame(
-      `/Contabilidad/getCuentaxCobrar?page=${pagina}&per_page=500&fechaVencimientoDesde=${desde}&fechaVencimientoHasta=${hasta}`
-    ));
-    todas.push(...filas);
-    if (filas.length < 500) break;
-  }
+  const todas = await traerTodas(
+    `/Contabilidad/getCuentaxCobrar?fechaVencimientoDesde=${desde}&fechaVencimientoHasta=${hasta}`
+  );
   cacheCxC = { filas: todas, en: Date.now() };
   return todas;
 }
