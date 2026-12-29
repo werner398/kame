@@ -5,4 +5,6 @@
   command = ""
   # Solo redesplegar si cambió algo dentro de web/ (los cambios del
   # backend los despliega Railway, no Netlify).
-  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- web/ netlify.toml"
+  # Si Netlify perdió su caché, ambas referencias son iguales y la comparación
+  # siempre diría "sin cambios": en ese caso se despliega igual.
+  ignore = "test \"$CACHED_COMMIT_REF\" != \"$COMMIT_REF\" && git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- web/ netlify.toml"
